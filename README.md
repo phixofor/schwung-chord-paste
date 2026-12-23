@@ -19,7 +19,7 @@ Needs Schwung 1.11.0 or newer, and Wi-Fi the first time.
 | Turn the wheel | Next progression |
 | Click the wheel, or Record | Paste it into the selected track |
 | Knob 1 | Mood |
-| Knob 2 | Key. It starts in the key of your set |
+| Knob 2 | Key. It starts in the key of your set, and follows when you open another |
 | Knob 3 | Major, minor, modal or any |
 | Knob 4 | Rhythm |
 | Track buttons, Play | Move's own |
@@ -30,6 +30,7 @@ Needs Schwung 1.11.0 or newer, and Wi-Fi the first time.
 - **Only empty clips.** Nothing you have made is changed. If the selected track has a clip, pick another track or an empty slot first.
 - **Pasting takes as long as the chords last**, because Move records them. It waits for the loop on your other track to start over, so the chords fall where you heard them.
 - **If Move is stopped**, pasting starts it.
+- **Changing track stops a paste.**
 - **4/4 only**, on tracks 1 to 4, not on drum tracks.
 
 ## The chords
@@ -50,10 +51,12 @@ git clone --depth 1 --branch v1.11.0 https://github.com/charlesvestal/schwung ..
 
 To release, set `version` in `chord-paste/module.json` and push a tag with the same number, such as `v0.1.0`. GitHub builds, tests, attaches the package and updates `release.json`.
 
+Pasting is the same code in both modules, and a release stops if they differ. So after a change there, push both repositories before the tags. `./tests/same.sh ../schwung-hum-paste` checks it.
+
 ## How it works
 
 - `chord-paste/ui.js`: the screen, the controls, the download, and reading MIDI files out of the zip.
-- `src/paste.h`: the timing. It presses Move's Record just before the loop starts over, plays on, and presses Record again when all bars have gone by.
+- `src/paste.h`: the timing. It presses Move's Record just before the loop starts over, plays on, and presses Record again when all bars have gone by. The same file as in [Hum Paste](https://github.com/phixofor/schwung-hum-paste).
 - `tests/`: a model of Move in C, and the tests.
 
 ## Credits

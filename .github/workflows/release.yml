@@ -34,6 +34,12 @@ jobs:
           git clone --depth 1 --branch v1.11.0 https://github.com/charlesvestal/schwung "$RUNNER_TEMP/schwung"
           ./build.sh "$RUNNER_TEMP/schwung/src/"
 
+      - name: Pasting must be the same code as in Hum Paste
+        if: github.ref_type == 'tag'
+        run: |
+          git clone -q --depth 1 "https://github.com/$GITHUB_REPOSITORY_OWNER/schwung-hum-paste" "$RUNNER_TEMP/other"
+          ./tests/same.sh "$RUNNER_TEMP/other"
+
       - name: Publish the release
         if: github.ref_type == 'tag'
         env:

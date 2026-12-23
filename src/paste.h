@@ -92,6 +92,7 @@ static void sound(double at)
 /* ---------- once per block ---------- */
 static double within(double t, int len) { double r = t - len * (double)(long long)(t / len); return r < 0 ? r + len : r; }
 static int pasting(void) { return S.mode == WAIT || S.mode == RECORD; }
+static int pressed(void) { return pasting() && !S.rec; }      /* Move records, or is about to */
 
 static void paste_frame(int samples)
 {
@@ -159,8 +160,8 @@ static void paste_param(const char *key, const char *val)
         S.start = at;
         if (S.solo) S.origin = at;
         if (at % BAR || within(at - S.origin, S.len) >= 1) all_off();         /* strike again what began before the clip did */
-    } else if (is(key, "quiet")) {                            /* also ends a paste halfway */
-        if (pasting() && !S.rec) press(CC_REC);
+    } else if (is(key, "quiet") || is(key, "drop")) {         /* also ends a paste halfway; drop: Move has let go of Record by itself */
+        if (*key == 'q' && pressed()) press(CC_REC);
         S.mode = QUIET;
         S.own = -1;
         all_off();
@@ -202,11 +203,12 @@ static int put(char *b, int o, int v)
     b[o++] = ' ';
     return o;
 }
-/* mode, tick, still sending */
+/* mode, tick, still sending, Record is pressed */
 static int paste_state(char *buf)
 {
     int o = put(buf, 0, S.mode);
     o = put(buf, o, S.tick);
-    return put(buf, o, S.qr != S.qw || S.hold);
+    o = put(buf, o, S.qr != S.qw || S.hold);
+    return put(buf, o, pressed());
 }
 #endif

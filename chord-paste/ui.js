@@ -19,7 +19,7 @@
 import * as std from 'std';
 import * as os from 'os';
 import {
-    MidiCC, MoveBack, MoveRec, MoveMainButton, MoveMainKnob, MoveKnob1
+    MidiCC, MoveBack, MoveRec, MoveMainButton, MoveMainKnob, MoveKnob1, MoveRow1, MoveRow4
 } from '/data/UserData/schwung/shared/constants.mjs';
 import { decodeDelta } from '/data/UserData/schwung/shared/input_filter.mjs';
 import { announce } from '/data/UserData/schwung/shared/screen_reader.mjs';
@@ -186,6 +186,7 @@ function fetch_(what, url, to) {
     host_http_download_background(url, to);
     sync = what; syncEnd = Date.now() + SYNC_MS;
 }
+function getPack() { if (!sync) { problem = ''; fetch_('ask', LATEST, REPLY); dirty = true; } }
 function failed() { sync = ''; if (!pack) problem = 'No Wi-Fi? Click wheel'; dirty = true; }
 function watchSync(t) {
     if (!sync || t - syncAt < 300) return;
@@ -259,7 +260,7 @@ function turn(knob, d) {
 }
 
 /* ---------- Move ---------- */
-let mode = 0, tick = -1, busy = 0;                   /* what dsp.so last said */
+let mode = 0, tick = -1, busy = 0, pressed = 0;      /* what dsp.so last said */
 let told = {};
 let paste = null;                                    /* { track, had: clips there before, until, start, over } */
 const pasting = () => mode === WAIT || mode === RECORD || (paste && !paste.over);
@@ -268,12 +269,13 @@ function tell(key, v) { return host_module_set_param_blocking(key, String(v), 10
 function tellIfNew(key, v) { if (told[key] !== v && tell(key, v)) told[key] = v; }
 function poll() {
     const s = String(host_module_get_param('state') || '').split(' ').map(Number);
-    if (s.length !== 3) return false;
+    if (s.length !== 4) return false;
     if (s[0] !== mode || s[1] !== tick) dirty = true;
-    [mode, tick, busy] = s;
+    [mode, tick, busy, pressed] = s;
     return true;
 }
 
+/* ---------- pasting: from here to the screen the same in schwung-chord-paste and schwung-hum-paste ---------- */
 /* The selected track and the longest loop that plays on another, or null when Schwung can't see them. */
 function look() {
     try {
@@ -301,7 +303,6 @@ let seen = null, seenAt = 0;
 function say(text) { note = text; noteAt = Date.now(); dirty = true; announce(text); }
 
 function startPaste() {
-    if (!pack) { if (!sync) { problem = ''; fetch_('ask', LATEST, REPLY); dirty = true; } return; }
     if (!seq || pasting()) return;
     const s = seen = look(), view = shadow_get_move_ui_mode(), m = host_get_move_info(), bars = seq.len / BAR;
     if (!s) return say("Can't see the clips");
@@ -326,9 +327,14 @@ function startPaste() {
     poll();
 }
 
+/* Another track was picked. Move stops recording by itself then, and Record would now go to that track.
+ * If dsp.so doesn't answer, watchPaste() asks again. */
+function strayed() { if (!tell('drop', 1)) return; paste = null; told.origin = undefined; say('Stopped: other track'); }
+
 function watchPaste(t) {
     if (!paste) return;
-    const clip = seen && seen.track === paste.track && seen.here && !paste.had.includes(seen.here.id) ? seen.here : null;
+    if (seen && seen.track !== paste.track) { if (paste.over) paste = null; else strayed(); return; }
+    const clip = seen && seen.here && !paste.had.includes(seen.here.id) ? seen.here : null;
     if (paste.over) {                                /* did Move keep what it should? */
         if (t - paste.over < CHECK_MS) return;
         const bars = clip ? (clip.loop[1] - clip.loop[0]) / 4 : 0;
@@ -347,6 +353,13 @@ function watchPaste(t) {
 
 function sound() {
     if (tell('seq', [seq.len, ...seq.notes.flat()].join(' '))) soundAt = 0;
+}
+
+/* Closed from outside: what waits in dsp.so is thrown away, so let go of Record and the notes from here. */
+function letGo() {
+    poll();
+    if (pressed) [127, 0].forEach(v => move_midi_inject_to_move([0x0B, 0xB0, MoveRec, v]));
+    if (seq && told.ch !== undefined) new Set(seq.notes.map(n => n[2])).forEach(n => move_midi_inject_to_move([0x28, 0x80 | told.ch, n, 0]));
 }
 
 /* ---------- the screen ---------- */
@@ -388,12 +401,13 @@ function draw() {
 let ready = false, polledAt = 0, leaving = 0, left = false, turned = [];
 
 globalThis.init = function () {
-    told = {}; mode = 0; tick = -1; busy = 0; paste = null; seen = null; seenAt = 0; ready = false;
+    told = {}; mode = 0; tick = -1; busy = 0; pressed = 0; paste = null; seen = null; seenAt = 0; ready = false;
     polledAt = 0; syncAt = 0; leaving = 0; left = false; turned = []; note = ''; problem = ''; sync = ''; drawnAt = 0; dirty = true;
     try { config = JSON.parse(host_read_file(CONFIG)) || {}; } catch (e) { config = {}; }
-    const first = config.key === undefined, move = host_get_move_info();
-    config.key = config.key || 0; config.scale = config.scale || 0; config.rhythm = config.rhythm || 0;
-    if (first && move && move.valid && move.rootNote >= 0) {             /* begin in the key of the set */
+    config = { key: 0, scale: 0, rhythm: 0, ...config };
+    const move = host_get_move_info(), set = move && move.valid && move.rootNote >= 0 ? move.rootNote + ' ' + move.scale : config.set;
+    if (set !== config.set) {                        /* another set, or it has a new key: begin in that */
+        config.set = set;
         config.key = move.rootNote;
         config.scale = Math.max(0, SCALES.indexOf(move.scale));
     }
@@ -438,7 +452,8 @@ globalThis.onMidiMessageInternal = function (data) {
         leaving = Date.now();
         if (pack) save();
         tell('quiet', 1);
-    } else if (cc === MoveMainButton || cc === MoveRec) { if (v) startPaste(); }
+    } else if (cc === MoveMainButton || cc === MoveRec) { if (v) pack ? startPaste() : getPack(); }
+    else if (cc >= MoveRow4 && cc <= MoveRow1) { if (v && paste && !paste.over && MoveRow1 - cc !== paste.track) strayed(); }      /* sooner than MODEL tells */
     else if (cc === MoveMainKnob) { const d = decodeDelta(v); if (d) turn(-1, d); }
     else if (cc >= MoveKnob1 && cc < MoveKnob1 + 4) {
         const k = cc - MoveKnob1;
@@ -449,11 +464,7 @@ globalThis.onMidiMessageInternal = function (data) {
 globalThis.onMidiMessageExternal = function () {};
 
 globalThis.onUnload = function () {
-    /* Closed from outside: what waits in dsp.so is thrown away, so let go of the notes from here. */
-    if (!left) {
-        if (mode === RECORD) [127, 0].forEach(v => move_midi_inject_to_move([0x0B, 0xB0, MoveRec, v]));
-        if (seq && told.ch !== undefined) new Set(seq.notes.map(n => n[2])).forEach(n => move_midi_inject_to_move([0x28, 0x80 | told.ch, n, 0]));
-    }
+    if (!left) letGo();
     forget(MODEL_ON);
     forget(MODEL_LOG);
 };

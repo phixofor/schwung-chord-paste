@@ -10,8 +10,8 @@
 
 static double beat, start, bpm = 100, quant;
 static int playing, queued, recording, countin, deaf, exists, len_beats, sel, lag;
-static int recs, plays, wrong_ch, struck, early;
-static struct { double from, to; int n, v; } got[1024];
+static int recs, plays, wrong_ch, struck;
+static struct { double from, to; int n; } got[1024];
 static int ngot, open_[128], ringing[128];
 static uint8_t ring[256][4];
 static unsigned rr, rw;
@@ -52,15 +52,14 @@ static void mv(const uint8_t *p)
         if ((p[1] & 15) != sel) wrong_ch++;
         if (kind == 0x90 && p[3]) {
             struck++; ringing[n] = 1;
-            if (recording && ngot < 1024) { got[ngot].from = beat - start; got[ngot].to = -1; got[ngot].n = n; got[ngot].v = p[3]; open_[n] = ++ngot; }
-            else if (queued) early++;
+            if (recording && ngot < 1024) { got[ngot].from = beat - start; got[ngot].to = -1; got[ngot].n = n; open_[n] = ++ngot; }
         } else end_note(n);
     }
 }
 
 X void sim_reset(void)
 {
-    beat = start = 0; playing = queued = recording = exists = len_beats = sel = recs = plays = wrong_ch = struck = early = ngot = deaf = countin = lag = 0;
+    beat = start = 0; playing = queued = recording = exists = len_beats = sel = recs = plays = wrong_ch = struck = ngot = deaf = countin = lag = 0;
     quant = 4; rr = rw = 0;
     for (int i = 0; i < 128; i++) open_[i] = ringing[i] = 0;
     for (int i = 0; i < 4096; i++) mail[i] = 0;
@@ -89,15 +88,16 @@ X double get(int w, int i)
     case 0: return playing; case 1: return beat; case 2: return exists; case 3: return start; case 4: return len_beats; case 5: return recording;
     case 6: return recs; case 7: return plays; case 8: return wrong_ch; case 9: return struck; case 10: return ngot; case 11: return got[i].from;
     case 12: return got[i].to; case 13: return got[i].n; case 14: { int c = 0; for (int n = 0; n < 128; n++) c += ringing[n]; return c; }
-    case 15: return sel; case 16: return ringing[i]; case 17: return early; case 18: return got[i].v; case 19: return queued;
+    case 15: return sel; case 16: return ringing[i]; case 19: return queued;
     }
     return 0;
 }
 X void put_(int w, double v)
 {
     switch (w) {
-    case 0: playing = v != 0; beat = 0; break; case 1: beat = v; break; case 2: quant = v; break; case 3: countin = (int)v; break;
-    case 4: bpm = v; break; case 5: sel = (int)v; break; case 6: exists = (int)v; break; case 7: deaf = (int)v; break;
+    case 0: playing = v != 0; beat = 0; break; case 2: quant = v; break; case 3: countin = (int)v; break;
+    case 4: bpm = v; break; case 5: if (recording) stop_rec(); queued = 0; sel = (int)v; break;      /* another track: Move stops recording */
+    case 6: exists = (int)v; break; case 7: deaf = (int)v; break;
     }
 }
 X void inj(int a, int b, int c, int d) { uint8_t m[4] = { (uint8_t)a, (uint8_t)b, (uint8_t)c, (uint8_t)d }; inject(m, 4); }
