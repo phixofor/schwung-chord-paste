@@ -1,0 +1,55 @@
+{
+ "title": "Chord Paste",
+ "children": [
+  {
+   "title": "Overview",
+   "lines": [
+    "Play something on one",
+    "track. Pick an empty",
+    "track for the chords.",
+    "",
+    "Turn the wheel until",
+    "it feels right.",
+    "Click to paste."
+   ]
+  },
+  {
+   "title": "Controls",
+   "lines": [
+    "Wheel: next chords",
+    "Click or Record: paste",
+    "Knob 1: mood",
+    "Knob 2: key",
+    "Knob 3: major/minor",
+    "Knob 4: rhythm",
+    "Track: where it goes",
+    "Play: Move's own",
+    "Back: stop, or leave"
+   ]
+  },
+  {
+   "title": "Pasting",
+   "lines": [
+    "Move records the",
+    "chords into the clip,",
+    "so it takes as long",
+    "as they last.",
+    "",
+    "Only empty clips are",
+    "used. Nothing you",
+    "have is changed."
+   ]
+  },
+  {
+   "title": "The chords",
+   "lines": [
+    "Free MIDI Chords by",
+    "Ludovic Drolez, MIT.",
+    "Fetched over Wi-Fi",
+    "the first time, and",
+    "when there are new",
+    "ones."
+   ]
+  }
+ ]
+}

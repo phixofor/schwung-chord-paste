@@ -1,0 +1,23 @@
+{
+  "id": "chord-paste",
+  "name": "Chord Paste",
+  "abbrev": "CHP",
+  "version": "0.1.0",
+  "description": "Turn the wheel through 195 chord progressions while your track plays, and paste the one you like into a clip.",
+  "author": "phixofor",
+  "license": "MIT",
+  "component_type": "tool",
+  "api_version": 2,
+  "min_host_version": "1.11.0",
+  "ui": "ui.js",
+  "dsp": "dsp.so",
+  "tool_config": {
+    "interactive": true,
+    "skip_file_browser": true,
+    "overtake": true
+  },
+  "capabilities": {
+    "midi_out": true,
+    "button_passthrough": [40, 41, 42, 43, 85]
+  }
+}
