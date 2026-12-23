@@ -5,11 +5,11 @@ const [, , WASM, R, ZIP] = process.argv, FR = 128 / 44.1, HOME = '/data/UserData
 const mod = new WebAssembly.Module(fs.readFileSync(WASM)), imports = {};
 for (const i of WebAssembly.Module.imports(mod)) (imports[i.module] ??= {})[i.name] = () => 0;
 const W = new WebAssembly.Instance(mod, imports).exports; W._initialize?.();
-const get = (w, i = 0) => W.get(w, i), put = (w, v) => W.put_(w, v), mem = () => new Uint8Array(W.memory.buffer, W.mem(), 8192);
+const get = (w, i = 0) => W.get(w, i), put = (w, v) => W.put_(w, v), mem = () => new Uint8Array(W.memory.buffer, W.mem(), 16384);
 const zip = fs.readFileSync(ZIP);
 
 /* ---------- Schwung ---------- */
-let T, files, said, shown, exits, mode, drum, ts, extraClips, web, asked, json, blind, lines;
+let T, files, said, shown, exits, mode, drum, ts, extraClips, web, asked, json, blind, lines, loops;
 Date.now = () => Math.floor(T);
 globalThis.files_ = {
     open: f => { const d = files[f]; if (!d) return null; let at = 0; return {
@@ -22,7 +22,7 @@ const model = () => {
     const slots = extraClips.map((s, i) => ({ slot: s, id: 100 + i, region: [0, 4], loop: [0, 4], loop_on: 1 })), here = get(2);
     if (here) slots.push({ slot: 7, id: 7, region: [0, get(4)], loop: [0, get(4)], loop_on: 1 });
     const none = { mode: 2, playing_slot: -1, start_beats: 0, drum_rack: 0, slots: [] };
-    return '{"master_db":-inf,' + JSON.stringify({ valid: 1, ts, selected_track: get(15), tracks: [0, 1, 2, 3].map(i => i !== get(15) ? none :
+    return '{"master_db":-inf,' + JSON.stringify({ valid: 1, ts, selected_track: get(15), tracks: [0, 1, 2, 3].map(i => i !== get(15) ? (loops[i] ? { mode: 1, playing_slot: 0, start_beats: loops[i][1], drum_rack: 0, slots: [{ slot: 0, id: 50 + i, region: [0, loops[i][0]], loop: [0, loops[i][0]], loop_on: 1 }] } : none) :
         { mode: here ? 1 : extraClips.length ? 1 : 2, playing_slot: here ? 7 : extraClips.length ? extraClips[0] : -1, start_beats: here ? get(3) : 0, drum_rack: drum, slots }) }).slice(1);
 };
 Object.assign(globalThis, {
@@ -31,8 +31,8 @@ Object.assign(globalThis, {
     host_read_file(f) { if (f.endsWith('move_model.json')) return files['/data/UserData/schwung/move_model_on'] === undefined ? null : json; const d = files[f]; return d === undefined ? null : Buffer.from(d).toString(); },
     host_write_file(f, s) { files[f] = Buffer.from(s); return true; }, host_exit_module() { exits++; onUnload(); }, shadow_request_exit() {}, host_send_screenreader(t) { said.push(t); },
     host_announce_screenreader(t) { said.push(t); }, shadow_get_display_mode: () => 1, shadow_get_move_ui_mode: () => mode, host_get_move_info: () => ({ valid: true, rootNote: 9, scale: 'Minor', selectedTrack: get(15) }),
-    host_module_set_param_blocking(k, v) { assert.equal(typeof v, 'string'); const b = new TextEncoder().encode(k + '\0' + v + '\0'); assert(b.length < 8192); mem().set(b); W.param(); return true; },
-    host_module_get_param() { const n = W.state(); return new TextDecoder().decode(mem().slice(0, n)); }, move_midi_inject_to_move(p) { W.inj(...p); },
+    host_module_set_param_blocking(k, v) { assert.equal(typeof v, 'string'); const b = new TextEncoder().encode(k + '\0' + v + '\0'); assert(b.length < 16384); mem().set(b); W.param(); return true; },
+    host_module_get_param(k) { mem().set(new TextEncoder().encode(k + '\0')); const n = W.ask(); return new TextDecoder().decode(mem().slice(0, n)); }, move_midi_inject_to_move(p) { W.inj(...p); },
     /* curl in the background: the file grows, and nobody says when it is done */
     host_http_download_background(url, to) {
         assert(to.startsWith(HOME)); asked.push(url);
@@ -55,7 +55,7 @@ const cc = (n, v) => onMidiMessageInternal([0xB0, n, v]), click = () => { cc(3, 
 const wheel = (d = 1) => cc(14, d > 0 ? d : 128 + d), knob = (k, d = 1) => { for (let i = 0; i < 2 * Math.abs(d); i++) cc(71 + k, d > 0 ? 1 : 127); };
 const open = (o = {}) => {
     T = 1e6; files = o.files || { [HOME + 'pack.zip']: zip, [HOME + 'config.json']: Buffer.from('{"tag":"v1","key":9,"scale":2,"rhythm":0,"pasted":1}') };
-    said = []; shown = ''; exits = 0; mode = 2; drum = 0; ts = [4, 4]; extraClips = []; asked = []; timers = []; blind = 0; json = null; files.p = zip; web = o.web || { latest: latest('v1'), zip };
+    said = []; shown = ''; exits = 0; mode = 2; drum = 0; ts = [4, 4]; extraClips = []; asked = []; timers = []; blind = 0; json = null; loops = o.loops || []; files.p = zip; web = o.web || { latest: latest('v1'), zip };
     W.sim_reset(); put(4, o.bpm || 100); put(5, o.track ?? 1); put(2, o.quant ?? 4); put(3, o.countin || 0);
     if (o.play) put(0, 1);
     init(); run(o.wait ?? 600);
@@ -64,7 +64,9 @@ const config = () => JSON.parse(files[HOME + 'config.json']);
 /* what should be in the clip: the chosen file, from Node's own unzip and a plain reading of it */
 const right = () => { const c = config(), x = pack.list.find(p => p.id === c.id); return ui.load(pack, x, c.rhythm, c.key); };
 const clip = () => Array.from({ length: get(10) }, (_, i) => [get(11, i), get(12, i), get(13, i)]);
-const pasted = () => {
+/* Each note is where it was heard: at the same place in the loop that plays. And the clip begins where that loop does. */
+const pasted = (loop = 0, origin = 0) => {
+    const at = Math.round(get(3) / 4) * 4, bars = right().len / 96; if (loop) assert.equal((at - origin) % (loop % bars && bars < loop ? loop : Math.max(loop, bars)), 0, 'the clip starts at ' + at);
     /* a clip that starts a little before the bar has its notes that much later: on the bar all the same */
     const slack = .12, off = get(3) - Math.round(get(3) / 4) * 4; assert(off <= .01 && off > -.2, 'the clip starts at ' + get(3));
     const want = right().notes.map(([a, b, n]) => [a / 96, b / 96, n]).sort((x, y) => x[0] - y[0] || x[2] - y[2]), have = clip().map(([a, b, n]) => [a + off, b + off, n]).sort((x, y) => Math.round((x[0] - y[0]) * 8) || x[2] - y[2]);
@@ -92,8 +94,8 @@ t('a new release is fetched, and the same progression stays chosen; a broken one
 t('Move stopped: each turn is heard once, on the selected track, and ends by itself', () => { open({ track: 2 }); assert(get(9) >= 3); assert.equal(get(8), 0); run(30000); assert.equal(get(14), 0); const s = get(9); wheel(); run(300); assert(get(9) > s); assert(get(14) >= 3); assert.equal(get(6) + get(7), 0); });
 t('Move playing: follows its bars, and a turn is heard at once in the same place', () => { open({ play: 1 }); beats(9); const a = [...Array(128).keys()].filter(k => get(16, k)); wheel(3); run(200); const b = [...Array(128).keys()].filter(k => get(16, k)), at = get(1), s = right.length; assert(a.length >= 3 && b.length >= 3); back(); run(300); const c = config(), q = ui.load(pack, pack.list.find(p => p.id === c.id), 0, 9), tk = at * 96 % q.len; assert.deepEqual(b, q.notes.filter(m => tk >= m[0] && tk < m[1]).map(m => m[2]).sort((x, y) => x - y)); });
 t('spinning the wheel fast makes one sound, not twenty', () => { open({ play: 1 }); const s = get(9); for (let i = 0; i < 20; i++) { wheel(); run(20); } run(250); assert(get(9) - s <= 6, get(9) - s + ' notes'); });
-for (const o of [{}, { countin: 1 }, { quant: 0 }, { quant: 1 }, { quant: 8 }, { quant: 32 }, { quant: .25 }, { bpm: 60 }, { bpm: 174 }, { bpm: 174, quant: 0 }])
-    t('paste while playing ' + JSON.stringify(o), () => { for (const w of [0, .1, 1.7, 3.6, 3.9, 3.97]) { open({ play: 1, ...o }); beats(8 + w - get(1) % 4); click(); finish(); const r = right(); assert.equal(said.at(-1), 'Pasted: ' + r.len / 384 + ' bars', 'at ' + w); pasted(); assert.equal(get(7), 0); assert.equal(get(0), 1); run(4000); assert.equal(get(14), 0); } });
+for (const o of [{}, { countin: 1 }, { quant: 0 }, { quant: 1 }, { quant: 8 }, { quant: 32 }, { quant: .25 }, { bpm: 60 }, { bpm: 174 }, { bpm: 174, quant: 0 }, { loops: [[16, 0]] }, { loops: [[16, 8]] }, { loops: [[32, 4]] }, { loops: [[4, 4], null, [8, 12]] }, { loops: [[16, 4]], quant: 0 }, { loops: [[5, 0]] }])
+    t('paste while playing ' + JSON.stringify(o), () => { for (const w of [0, .1, 1.7, 3.6, 3.9, 3.97]) { open({ play: 1, ...o }); beats(16 + w - get(1) % 4); click(); finish(); const r = right(); assert.equal(said.at(-1), 'Pasted: ' + r.len / 384 + ' bars', 'at ' + w); const l = (o.loops || []).filter(x => x && x[0] % 4 === 0).sort((a, b) => b[0] - a[0])[0]; pasted(l?.[0], l?.[1]); assert.equal(get(7), 0); assert.equal(get(0), 1); run(4000); assert.equal(get(14), 0); } });
 t('paste while stopped: starts Move itself', () => { for (const c of [0, 1]) { open({ countin: c }); run(9000); click(); finish(); assert(/^Pasted/.test(said.at(-1)), said.at(-1)); pasted(); assert.equal(get(7), 1); } });
 t('paste right after turning the wheel takes the new one', () => { open({ play: 1 }); wheel(7); click(); finish(); pasted(); });
 t('every rhythm, and progressions of all lengths', () => { const seen = new Set(); for (let r = 0; r < 5; r++) for (const x of pack.list) { const len = ui.load(pack, x, r, 9).len, id = r + ':' + len; if (seen.has(id)) continue; seen.add(id); open({ play: 1, bpm: 170, files: { [HOME + 'pack.zip']: zip, [HOME + 'config.json']: Buffer.from(JSON.stringify({ tag: 'v1', key: 9, scale: 0, rhythm: r, id: x.id, pasted: 1 })) } }); assert.equal(config().id, x.id); click(); finish(); assert(/^Pasted/.test(said.at(-1)), x.id + ' ' + r + ': ' + said.at(-1)); pasted(); } assert(seen.size >= 12, seen.size + ''); });

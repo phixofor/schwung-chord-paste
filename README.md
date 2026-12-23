@@ -28,8 +28,8 @@ Needs Schwung 1.11.0 or newer, and Wi-Fi the first time.
 ## Good to know
 
 - **Only empty clips.** Nothing you have made is changed. If the selected track has a clip, pick another track or an empty slot first.
-- **Pasting takes as long as the chords last**, because Move records them.
-- **If Move is stopped**, pasting starts it. The first bar is then a run-up.
+- **Pasting takes as long as the chords last**, because Move records them. It waits for the loop on your other track to start over, so the chords fall where you heard them.
+- **If Move is stopped**, pasting starts it.
 - **4/4 only**, on tracks 1 to 4, not on drum tracks.
 
 ## The chords
@@ -53,7 +53,7 @@ To release, set `version` in `chord-paste/module.json` and push a tag with the s
 ## How it works
 
 - `chord-paste/ui.js`: the screen, the controls, the download, and reading MIDI files out of the zip.
-- `src/chord_paste.c`: the timing. It presses Move's Record just before a bar, plays the progression once from where the clip starts, and presses Record again.
+- `src/paste.h`: the timing. It presses Move's Record just before the loop starts over, plays on, and presses Record again when all bars have gone by.
 - `tests/`: a model of Move in C, and the tests.
 
 ## Credits

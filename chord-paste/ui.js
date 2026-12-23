@@ -41,7 +41,7 @@ const SCALES = ['Any', 'Major', 'Minor', 'Modal'];
 const RHYTHMS = [['long', ''], ['pop', 'pop'], ['pop 2', 'pop2'], ['hip hop', 'hiphop2'], ['soul', 'soul']];
 const WAIT = 2, RECORD = 3, DONE = 4;                /* what dsp.so is doing */
 const POLL_MS = 40, DRAW_MS = 60, SETTLE_MS = 90;    /* the wheel rests this long before a new sound */
-const START_MS = 40000, CHECK_MS = 1500, NOTE_MS = 3500, LEAVE_MS = 500, SYNC_MS = 65000;
+const CHECK_MS = 1500, NOTE_MS = 3500, LEAVE_MS = 500, SYNC_MS = 65000;
 
 /* ---------- the pack: a zip of MIDI files ---------- */
 /* Deflate, RFC 1951. The files are a few hundred bytes each. */
@@ -261,7 +261,7 @@ function turn(knob, d) {
 /* ---------- Move ---------- */
 let mode = 0, tick = -1, busy = 0;                   /* what dsp.so last said */
 let told = {};
-let paste = null;                                    /* { track, had: clips there before, at, start, over } */
+let paste = null;                                    /* { track, had: clips there before, until, start, over } */
 const pasting = () => mode === WAIT || mode === RECORD || (paste && !paste.over);
 
 function tell(key, v) { return host_module_set_param_blocking(key, String(v), 100); }
@@ -274,15 +274,22 @@ function poll() {
     return true;
 }
 
-/* The selected track, or null when Schwung can't see it. */
+/* The selected track and the longest loop that plays on another, or null when Schwung can't see them. */
 function look() {
     try {
         /* a fader all the way down is written as -inf, which isn't JSON */
         const m = JSON.parse(host_read_file(MODEL).replace(/-?\b(inf|nan)\b/g, 'null')), t = m.valid && m.tracks[m.selected_track];
         if (!t || m.selected_track > 3) return null;
         const here = t.slots.find(s => s.slot === t.playing_slot);
+        let loop = 0, origin = 0;
+        m.tracks.forEach((o, i) => {
+            const c = i !== m.selected_track && o.mode === 1 && o.slots.find(s => s.slot === o.playing_slot);
+            if (!c) return;
+            const [a, b] = c.loop_on ? c.loop : c.region, bars = (b - a) / 4, on = Math.round(o.start_beats / 4) * 4;
+            if (bars > loop && bars <= 16 && bars === Math.round(bars) && Math.abs(on - o.start_beats) < .2) { loop = bars; origin = on * TICKS; }
+        });
         return {
-            track: m.selected_track, t, here,
+            track: m.selected_track, t, here, loop, origin,
             /* no slot is current when an empty one was picked (mode 2), or before anything was played */
             empty: t.playing_slot < 0 ? t.mode === 2 || !t.slots.length : !here,
             four: m.ts[0] === 4 && m.ts[1] === 4
@@ -296,16 +303,22 @@ function say(text) { note = text; noteAt = Date.now(); dirty = true; announce(te
 function startPaste() {
     if (!pack) { if (!sync) { problem = ''; fetch_('ask', LATEST, REPLY); dirty = true; } return; }
     if (!seq || pasting()) return;
-    const s = seen = look(), move = shadow_get_move_ui_mode();
+    const s = seen = look(), view = shadow_get_move_ui_mode(), m = host_get_move_info(), bars = seq.len / BAR;
     if (!s) return say("Can't see the clips");
-    if (move === 1 || move === 3) return say('Open a track first');      /* Move records in Note mode only */
+    if (view === 1 || view === 3) return say('Open a track first');      /* Move records in Note mode only */
     if (s.t.drum_rack === 1) return say('That is a drum track');
     if (!s.four) return say('Only in 4/4');
     if (!s.empty) return say('Pick an empty clip');
     tellIfNew('ch', s.track);
+    tellIfNew('origin', s.origin);
     if (soundAt) sound();
-    if (!tell('paste', 1)) return say('Try again');
-    paste = { track: s.track, had: s.t.slots.map(c => c.id), at: Date.now(), start: -1, over: 0 };
+    /* start where both the loop that plays and these bars begin */
+    let cycle = s.loop && bars;
+    while (cycle % (s.loop || 1)) cycle += bars;
+    if (cycle > 16) cycle = s.loop;
+    if (!tell('paste', cycle * BAR)) return say('Try again');
+    /* it can take twice round, and Move's own launch quantization, before it starts */
+    paste = { track: s.track, had: s.t.slots.map(c => c.id), until: Date.now() + (2 * cycle + 10) * 240000 / (m && m.tempo > 0 ? m.tempo : 60), start: -1, over: 0 };
     config.pasted = 1;
     save();
     note = '';
@@ -319,7 +332,7 @@ function watchPaste(t) {
     if (paste.over) {                                /* did Move keep what it should? */
         if (t - paste.over < CHECK_MS) return;
         const bars = clip ? (clip.loop[1] - clip.loop[0]) / 4 : 0;
-        say(!clip ? 'No clip. Check Move' : bars === seq.len / BAR ? 'Pasted: ' + bars + ' bars' : 'Got ' + bars + ' bars, not ' + seq.len / BAR);
+        say(!clip ? 'No clip. Check Move' : bars === seq.len / BAR ? 'Pasted: ' + bars + (bars > 1 ? ' bars' : ' bar') : 'Got ' + bars + ' bars, not ' + seq.len / BAR);
         paste = null;
         return;
     }
@@ -327,9 +340,9 @@ function watchPaste(t) {
         const start = Math.round(seen.t.start_beats * TICKS);
         if (start !== paste.start && start >= 0 && tell('start', start)) paste.start = start;
     }
-    if (mode === DONE) paste.over = t;
-    else if (mode !== WAIT && mode !== RECORD) { paste = null; say('Stopped'); }
-    else if (mode === WAIT && t - paste.at > START_MS) { tell('quiet', 1); paste = null; say("Move didn't record"); }
+    if (mode === DONE) { paste.over = t; told.origin = undefined; }
+    else if (mode !== WAIT && mode !== RECORD) { paste = null; told.origin = undefined; say('Stopped'); }
+    else if (mode === WAIT && t > paste.until) { tell('quiet', 1); paste = null; say("Move didn't record"); }
 }
 
 function sound() {
@@ -409,6 +422,7 @@ globalThis.tick = function () {
     }
     const move = host_get_move_info();
     if (ready && move && move.selectedTrack >= 0 && !pasting()) tellIfNew('ch', move.selectedTrack);
+    if (ready && seen && !pasting()) tellIfNew('origin', seen.origin);
     if (told.ch !== undefined && soundAt && t >= soundAt && seq && !pasting() && !(seen && seen.t.drum_rack === 1)) sound();
     watchPaste(t);
     if (note && t - noteAt > NOTE_MS) { note = ''; dirty = true; }
@@ -420,7 +434,7 @@ globalThis.onMidiMessageInternal = function (data) {
     const cc = data[1], v = data[2];
     if (cc === MoveBack) {
         if (!v) return;
-        if (pasting()) { tell('quiet', 1); paste = null; say('Stopped'); return; }
+        if (pasting()) { tell('quiet', 1); paste = null; told.origin = undefined; say('Stopped'); return; }
         leaving = Date.now();
         if (pack) save();
         tell('quiet', 1);
