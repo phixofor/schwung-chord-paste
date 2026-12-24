@@ -31,6 +31,7 @@
 #define CC_PLAY   85
 #define CC_REC    86
 #define HOLD      3                  /* blocks between presses of buttons */
+#define ALONE     700                /* blocks, 2 s: then ui.js is gone. Shift+Vol+Back does that, and tells nobody */
 
 enum { QUIET, LISTEN, WAIT, RECORD, DONE, HEAR };              /* HEAR: hum_paste.c only */
 
@@ -49,6 +50,7 @@ static struct {
     unsigned qr, qw;
     int hold;
     int tick;                        /* where in the notes, -1 = silent */
+    int alone;                       /* blocks since ui.js last asked for "state" */
 } S;
 
 /* ---------- to Move ---------- */
@@ -89,6 +91,8 @@ static void sound(double at)
     for (int n = 0; n < 128; n++) if (!S.on[n] && want[n]) strike(n, want[n]);
 }
 
+static void paste_param(const char *key, const char *val);
+
 /* ---------- once per block ---------- */
 static double within(double t, int len) { double r = t - len * (double)(long long)(t / len); return r < 0 ? r + len : r; }
 static int pasting(void) { return S.mode == WAIT || S.mode == RECORD; }
@@ -98,6 +102,7 @@ static void paste_frame(int samples)
 {
     double beat = host && host->get_beat_position ? host->get_beat_position() : -1, t = beat * TICKS, at = -1;
     int running = beat >= 0;
+    if (S.mode != QUIET && ++S.alone > ALONE) paste_param("quiet", "");
 
     if (S.mode == LISTEN && S.len) {
         if (running) { S.own = -1; at = within(t - S.origin, S.len); }
@@ -206,6 +211,7 @@ static int put(char *b, int o, int v)
 /* mode, tick, still sending, Record is pressed */
 static int paste_state(char *buf)
 {
+    S.alone = 0;
     int o = put(buf, 0, S.mode);
     o = put(buf, o, S.tick);
     o = put(buf, o, S.qr != S.qw || S.hold);

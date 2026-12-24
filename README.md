@@ -31,6 +31,8 @@ Needs Schwung 1.11.0 or newer, and Wi-Fi the first time.
 - **Pasting takes as long as the chords last**, because Move records them. It waits for the loop on your other track to start over, so the chords fall where you heard them.
 - **If Move is stopped**, pasting starts it.
 - **Changing track stops a paste.**
+- **Leave the volume knob alone during a paste.** A fast turn can make a note or two late.
+- **Track 1 must listen to MIDI channel 1**, track 2 to channel 2 and so on, as they do from the start. If you have changed that on Move, the notes don't get there.
 - **4/4 only**, on tracks 1 to 4, not on drum tracks.
 
 ## The chords
