@@ -50,6 +50,26 @@
     "when there are new",
     "ones."
    ]
+  },
+  {
+   "title": "Not working?",
+   "lines": [
+    "Works on tracks 1 to",
+    "4, in 4/4, not on",
+    "drum tracks.",
+    "",
+    "Track 1 must listen",
+    "to MIDI channel 1,",
+    "track 2 to channel 2",
+    "and so on.",
+    "",
+    "Changing track stops",
+    "a paste.",
+    "",
+    "Turning the volume",
+    "knob during a paste",
+    "can make notes late."
+   ]
   }
  ]
 }

@@ -2,7 +2,7 @@
   "id": "chord-paste",
   "name": "Chord Paste",
   "abbrev": "CHP",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Turn the wheel through 195 chord progressions while your track plays, and paste the one you like into a clip.",
   "author": "phixofor",
   "license": "MIT",
