@@ -1,4 +1,4 @@
-# Builds and tests every push, and once a month in case the original chords have changed.
+# Builds and tests every push.
 # A tag such as v0.1.0 is also released.
 name: Build and release
 
@@ -6,8 +6,6 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-  schedule:
-    - cron: '0 6 1 * *'
 
 permissions:
   contents: write
@@ -27,6 +25,11 @@ jobs:
       - name: The tag must match module.json
         if: github.ref_type == 'tag'
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./chord-paste/module.json').version")"
+
+      - name: Get the newest chords (logged in, as GitHub turns away anonymous questions now and then)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download -R ldrolez/free-midi-chords -p 'free-midi-progressions*.zip' -O build/pack.zip
 
       - name: Build and test
         run: |

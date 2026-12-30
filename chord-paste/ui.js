@@ -284,15 +284,18 @@ function look() {
         const m = JSON.parse(host_read_file(MODEL).replace(/-?\b(inf|nan)\b/g, 'null')), t = m.valid && m.tracks[m.selected_track];
         if (!t || m.selected_track > 3) return null;
         const here = t.slots.find(s => s.slot === t.playing_slot);
+        const loops = [];
         let loop = 0, origin = 0;
         m.tracks.forEach((o, i) => {
             const c = i !== m.selected_track && o.mode === 1 && o.slots.find(s => s.slot === o.playing_slot);
             if (!c) return;
             const [a, b] = c.loop_on ? c.loop : c.region, bars = (b - a) / 4, on = Math.round(o.start_beats / 4) * 4;
-            if (bars > loop && bars <= 16 && bars === Math.round(bars) && Math.abs(on - o.start_beats) < .2) { loop = bars; origin = on * TICKS; }
+            if (!(bars > 0 && bars <= 16) || bars !== Math.round(bars) || Math.abs(on - o.start_beats) >= .2) return;
+            loops.push(bars);
+            if (bars > loop) { loop = bars; origin = on * TICKS; }
         });
         return {
-            track: m.selected_track, t, here, loop, origin,
+            track: m.selected_track, t, here, loops, loop, origin,
             /* no slot is current when an empty one was picked (mode 2), or before anything was played */
             empty: t.playing_slot < 0 ? t.mode === 2 || !t.slots.length : !here,
             four: m.ts[0] === 4 && m.ts[1] === 4
@@ -315,9 +318,10 @@ function startPaste() {
     tellIfNew('ch', s.track);
     tellIfNew('origin', s.origin);
     if (soundAt) sound();
-    /* start where the loop that plays begins, or sooner where it fits just as well: 4 bars go on bar 5 of 16 too */
-    let cycle = s.loop && bars;
-    for (let rest = s.loop; rest;) [cycle, rest] = [rest, cycle % rest];
+    /* start at the first bar that fits every loop that plays as well as its beginning does: 4 bars go on bar 5 of 16 too */
+    const gcd = (a, b) => b ? gcd(b, a % b) : a;
+    let cycle = s.loops.length && 1;
+    while (s.loops.some(l => cycle % gcd(l, bars))) cycle++;
     if (!tell('paste', cycle * BAR)) return say('Try again');
     /* it can take twice round, and Move's own launch quantization, before it starts */
     paste = { track: s.track, had: s.t.slots.map(c => c.id), until: Date.now() + (2 * cycle + 10) * 240000 / (m && m.tempo > 0 ? m.tempo : 60), start: -1, over: 0 };

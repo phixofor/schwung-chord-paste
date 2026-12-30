@@ -28,7 +28,7 @@ Needs Schwung 1.11.0 or newer, and Wi-Fi the first time.
 ## Good to know
 
 - **Only empty clips.** Nothing you have made is changed. If the selected track has a clip, pick another track or an empty slot first.
-- **Pasting takes as long as the chords last**, because Move records them. It starts at the next place where they fit the loop on your other track: 4 bars of chords wait at most 4 bars, however long the loop is. Fewer bars go faster: try another rhythm with knob 4.
+- **Pasting takes as long as the chords last**, because Move records them. It starts at the next place where they fit the loop on your other track: 4 bars of chords wait at most 4 bars, however long the loop is, unless Move's launch quantization is longer. Fewer bars go faster: try another rhythm with knob 4.
 - **If Move is stopped**, pasting starts it.
 - **Changing track stops a paste.**
 - **Leave the volume knob alone during a paste.** A fast turn can make a note or two late.
