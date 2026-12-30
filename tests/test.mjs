@@ -63,10 +63,11 @@ const open = (o = {}) => {
 const config = () => JSON.parse(files[HOME + 'config.json']);
 /* what should be in the clip: the chosen file, from Node's own unzip and a plain reading of it */
 const right = () => { const c = config(), x = pack.list.find(p => p.id === c.id); return ui.load(pack, x, c.rhythm, c.key); };
+const gcd = (a, b) => b ? gcd(b, a % b) : a;
 const clip = () => Array.from({ length: get(10) }, (_, i) => [get(11, i), get(12, i), get(13, i)]);
 /* Each note is where it was heard: at the same place in the loop that plays. And the clip begins where that loop does. */
 const pasted = (loop = 0, origin = 0) => {
-    const at = Math.round(get(3) / 4) * 4, bars = right().len / 96; if (loop) assert.equal((at - origin) % (loop % bars && bars < loop ? loop : Math.max(loop, bars)), 0, 'the clip starts at ' + at);
+    const at = Math.round(get(3) / 4) * 4, bars = right().len / 96; if (loop) assert.equal((at - origin) % gcd(loop, bars), 0, 'the clip starts at ' + at);
     /* a clip that starts a little before the bar has its notes that much later: on the bar all the same */
     const slack = .12, off = get(3) - Math.round(get(3) / 4) * 4; assert(off <= .01 && off > -.2, 'the clip starts at ' + get(3));
     const want = right().notes.map(([a, b, n]) => [a / 96, b / 96, n]).sort((x, y) => x[0] - y[0] || x[2] - y[2]), have = clip().map(([a, b, n]) => [a + off, b + off, n]).sort((x, y) => Math.round((x[0] - y[0]) * 8) || x[2] - y[2]);
@@ -97,6 +98,7 @@ t('Move playing: follows its bars, and a turn is heard at once in the same place
 t('spinning the wheel fast makes one sound, not twenty', () => { open({ play: 1 }); const s = get(9); for (let i = 0; i < 20; i++) { wheel(); run(20); } run(250); assert(get(9) - s <= 6, get(9) - s + ' notes'); });
 for (const o of [{}, { countin: 1 }, { quant: 0 }, { quant: 1 }, { quant: 8 }, { quant: 32 }, { quant: .25 }, { bpm: 60 }, { bpm: 174 }, { bpm: 174, quant: 0 }, { loops: [[16, 0]] }, { loops: [[16, 8]] }, { loops: [[32, 4]] }, { loops: [[4, 4], null, [8, 12]] }, { loops: [[16, 4]], quant: 0 }, { loops: [[5, 0]] }])
     t('paste while playing ' + JSON.stringify(o), () => { for (const w of [0, .1, 1.7, 3.6, 3.9, 3.97]) { open({ play: 1, ...o }); beats(16 + w - get(1) % 4); click(); finish(); const r = right(); assert.equal(said.at(-1), 'Pasted: ' + r.len / 384 + ' bars', 'at ' + w); const l = (o.loops || []).filter(x => x && x[0] % 4 === 0).sort((a, b) => b[0] - a[0])[0]; pasted(l?.[0], l?.[1]); assert.equal(get(7), 0); assert.equal(get(0), 1); run(4000); assert.equal(get(14), 0); } });
+t('a long loop is not waited for: starts at the next place where the chords fit', () => { for (const [loop, origin, r] of [[64, 0, 0], [64, 4, 1], [32, 8, 0], [4, 0, 0], [8, 4, 0], [12, 0, 0]]) for (const w of [1, 7, 13]) { open({ play: 1, loops: [[loop, origin]] }); knob(3, r); run(200); beats(20 + w - get(1) % 4); const from = get(1); click(); finish(); pasted(loop, origin); const fit = gcd(loop, right().len / 96); assert(get(3) - from <= fit + .5, loop + ': waited ' + (get(3) - from) + ' beats, not ' + fit); } });
 t('paste while stopped: starts Move itself', () => { for (const c of [0, 1]) { open({ countin: c }); run(9000); click(); finish(); assert(/^Pasted/.test(said.at(-1)), said.at(-1)); pasted(); assert.equal(get(7), 1); } });
 t('paste right after turning the wheel takes the new one', () => { open({ play: 1 }); wheel(7); click(); finish(); pasted(); });
 t('every rhythm, and progressions of all lengths', () => { const seen = new Set(); for (let r = 0; r < 5; r++) for (const x of pack.list) { const len = ui.load(pack, x, r, 9).len, id = r + ':' + len; if (seen.has(id)) continue; seen.add(id); open({ play: 1, bpm: 170, files: { [HOME + 'pack.zip']: zip, [HOME + 'config.json']: Buffer.from(JSON.stringify({ tag: 'v1', key: 9, scale: 0, rhythm: r, set: '9 Minor', id: x.id, pasted: 1 })) } }); assert.equal(config().id, x.id); click(); finish(); assert(/^Pasted/.test(said.at(-1)), x.id + ' ' + r + ': ' + said.at(-1)); pasted(); } assert(seen.size >= 12, seen.size + ''); });

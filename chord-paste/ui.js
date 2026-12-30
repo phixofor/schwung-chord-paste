@@ -315,10 +315,9 @@ function startPaste() {
     tellIfNew('ch', s.track);
     tellIfNew('origin', s.origin);
     if (soundAt) sound();
-    /* start where both the loop that plays and these bars begin */
+    /* start where the loop that plays begins, or sooner where it fits just as well: 4 bars go on bar 5 of 16 too */
     let cycle = s.loop && bars;
-    while (cycle % (s.loop || 1)) cycle += bars;
-    if (cycle > 16) cycle = s.loop;
+    for (let rest = s.loop; rest;) [cycle, rest] = [rest, cycle % rest];
     if (!tell('paste', cycle * BAR)) return say('Try again');
     /* it can take twice round, and Move's own launch quantization, before it starts */
     paste = { track: s.track, had: s.t.slots.map(c => c.id), until: Date.now() + (2 * cycle + 10) * 240000 / (m && m.tempo > 0 ? m.tempo : 60), start: -1, over: 0 };

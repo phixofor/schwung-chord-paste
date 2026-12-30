@@ -6,14 +6,14 @@
  * already playing begins ("origin"). So what is heard before, during and after a paste is
  * the same, and the new clip starts together with that loop.
  *
- * Pasting: press Record just before the loop starts over ("cycle"), go on playing, and
- * press Record again when all bars have gone by. The clip starts at once or, by Move's
- * launch quantization, some bars later. ui.js sees when, and tells ("start"). Move does
- * the recording, so nothing of the set is touched by us.
+ * Pasting: press Record just before the next place where the bars fit the loop ("cycle",
+ * the longest that goes into both), play them from the top, and press Record again when
+ * all have gone by. The clip starts at once or, by Move's launch quantization, some bars
+ * later. ui.js sees when, and tells ("start"). Until then the first cycle is played over
+ * and over, so it is in place in any case. Move does the recording, so nothing of the set
+ * is touched by us.
  *
- * With no loop playing ("solo") there is nothing to wait for: it starts on the next bar,
- * and the notes begin there. Until it is known which bar that was, bar one is played on
- * every bar, so it is in place in any case.
+ * With no loop playing ("solo") there is nothing to wait for: it starts on the next bar.
  *
  * Runs on Schwung's audio callback, once per 128 samples: no allocation, no I/O.
  */
@@ -123,7 +123,7 @@ static void paste_frame(int samples)
                 press(CC_REC);
                 S.rec = 0;
             }
-            if (S.solo && !S.rec && S.start < 0) at = within(t, BAR);
+            if (!S.rec && S.start < 0) at = within(t - S.origin, S.cycle);
             if (S.start >= 0 && t >= S.start) {
                 S.mode = RECORD;
                 if (t >= S.start + S.len - LET_GO) at = -1;
@@ -163,7 +163,7 @@ static void paste_param(const char *key, const char *val)
         if (!pasting()) return;
         if (at >= bar - EARLY && at <= bar + EARLY) at = bar;
         S.start = at;
-        if (S.solo) S.origin = at;
+        S.origin = S.solo ? at : at - (int)within(at - S.origin, S.cycle);
         if (at % BAR || within(at - S.origin, S.len) >= 1) all_off();         /* strike again what began before the clip did */
     } else if (is(key, "quiet") || is(key, "drop")) {         /* also ends a paste halfway; drop: Move has let go of Record by itself */
         if (*key == 'q' && pressed()) press(CC_REC);

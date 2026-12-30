@@ -4,7 +4,7 @@ A [Schwung](https://github.com/charlesvestal/schwung) tool for Ableton Move. Loo
 
 You hear each progression at once, in time with what is playing, on the track you have selected and with its sound. Move itself records the chords, so they end up as normal notes in a normal clip.
 
-> **Not yet tried on a real Move.** It is tested against a simulated one. Back up sets you care about first.
+> Tried on a real Move, and tested against a simulated one. Back up sets you care about first.
 
 ## Install
 
@@ -28,7 +28,7 @@ Needs Schwung 1.11.0 or newer, and Wi-Fi the first time.
 ## Good to know
 
 - **Only empty clips.** Nothing you have made is changed. If the selected track has a clip, pick another track or an empty slot first.
-- **Pasting takes as long as the chords last**, because Move records them. It waits for the loop on your other track to start over, so the chords fall where you heard them.
+- **Pasting takes as long as the chords last**, because Move records them. It starts at the next place where they fit the loop on your other track: 4 bars of chords wait at most 4 bars, however long the loop is. Fewer bars go faster: try another rhythm with knob 4.
 - **If Move is stopped**, pasting starts it.
 - **Changing track stops a paste.**
 - **Leave the volume knob alone during a paste.** A fast turn can make a note or two late.
@@ -58,7 +58,7 @@ Pasting is the same code in both modules, and a release stops if they differ. So
 ## How it works
 
 - `chord-paste/ui.js`: the screen, the controls, the download, and reading MIDI files out of the zip.
-- `src/paste.h`: the timing. It presses Move's Record just before the loop starts over, plays on, and presses Record again when all bars have gone by. The same file as in [Hum Paste](https://github.com/phixofor/schwung-hum-paste).
+- `src/paste.h`: the timing. It presses Move's Record just before the next place where the bars fit the loop, plays them from the top, and presses Record again when all bars have gone by. The same file as in [Hum Paste](https://github.com/phixofor/schwung-hum-paste).
 - `tests/`: a model of Move in C, and the tests.
 
 ## Credits
